@@ -1,55 +1,37 @@
-"""
-Model Compression - Model Architecture
-"""
+"""A small fully connected PyTorch model used for compression experiments."""
+
 import torch
 import torch.nn as nn
-import timm
-from einops import rearrange
 
 
-class ModelCompression(nn.Module):
+class SmallMLP(nn.Module):
+    """A compact multi layer perceptron.
+
+    The network is intentionally small so that the unit tests run fast on a
+    CPU with no downloads. It still has enough parameters for magnitude based
+    pruning and dynamic quantization to be meaningful.
     """
-    Main model for model compression.
-    """
 
-    def __init__(self, config):
+    def __init__(self, in_features=64, hidden=128, out_features=10):
         super().__init__()
-        self.config = config
-        self.encoder = timm.create_model(
-            config.backbone,
-            pretrained=config.pretrained,
-            features_only=True
-        )
-        self.head = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Flatten(),
-            nn.Linear(self.encoder.feature_info[-1]["num_chs"], config.num_classes)
-        )
+        self.fc1 = nn.Linear(in_features, hidden)
+        self.act1 = nn.ReLU()
+        self.fc2 = nn.Linear(hidden, hidden)
+        self.act2 = nn.ReLU()
+        self.fc3 = nn.Linear(hidden, out_features)
 
     def forward(self, x):
-        features = self.encoder(x)
-        out = self.head(features[-1])
-        return out
-
-    def extract_features(self, x):
-        features = self.encoder(x)
-        pooled = nn.functional.adaptive_avg_pool2d(features[-1], 1)
-        return pooled.flatten(1)
+        x = self.act1(self.fc1(x))
+        x = self.act2(self.fc2(x))
+        return self.fc3(x)
 
 
-def build_model(config):
-    model = ModelCompression(config)
-    if config.get("checkpoint"):
-        state = torch.load(config.checkpoint, map_location="cpu")
-        model.load_state_dict(state["model"])
+def build_model(seed=0, **kwargs):
+    """Build a SmallMLP with deterministic initialization.
+
+    A fixed seed keeps the weights reproducible so tests are stable.
+    """
+    torch.manual_seed(seed)
+    model = SmallMLP(**kwargs)
+    model.eval()
     return model
-
-# update 2
-
-# update 4
-
-# update 5
-
-# update 6
-
-# update 8
